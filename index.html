@@ -57,7 +57,12 @@
   #body-ed h1{font-size:24px;margin:18px 0 8px}#body-ed h2{font-size:20px;margin:18px 0 8px}#body-ed h3{font-size:17px;margin:14px 0 6px}#body-ed h4{font-size:15px}
   #body-ed p{margin:0 0 10px}#body-ed table{border-collapse:collapse}#body-ed td,#body-ed th{border:1px solid #ddd;padding:4px 6px}
   #body-ed img{max-width:100%;height:auto}#body-ed a{text-decoration:underline}
-  #body-ed .flash{outline:3px solid #ffb800;outline-offset:2px;transition:outline-color 1.5s}
+  #body-ed .fixmark{outline:2px dashed #e51c00;outline-offset:3px;background:#fff4f2;border-radius:2px}
+  #body-ed .fixmark::before{content:attr(data-fixtip);display:block;width:fit-content;font:600 11px/1.35 -apple-system,"Segoe UI",Roboto,sans-serif;color:#8e1f0b;background:#fedad9;padding:2px 6px;border-radius:4px;margin:0 0 4px}
+  #body-ed .fixmark.cur{outline:3px solid #e51c00}
+  #body-ed .fixmark.fixok{outline-color:#29845a;background:#f1fbf5}#body-ed .fixmark.fixok::before{color:#0c5132;background:#cdfee1}
+  #fixbar{padding:6px 8px;border:1px solid #e51c00;border-bottom:0;background:#fff4f2;color:#8e1f0b;font-size:12px}
+  #fixbar button{padding:3px 8px;font-size:12px}
   .heads{list-style:none;margin:8px 0 0;padding:0}
   .heads li{display:flex;gap:6px;align-items:center;margin-bottom:6px}
   .heads li span{font-size:11px;font-weight:700;color:var(--sub);width:24px;flex:none}
@@ -151,6 +156,8 @@
             <input id="link-url" class="grow" placeholder="https://… (paste the link address)" style="width:auto">
             <button id="link-apply" class="primary">Add link</button><button id="link-cancel">Cancel</button>
           </div>
+          <div id="fixbar" class="row hidden"><span id="fixbar-text" class="grow"></span>
+            <button id="fix-prev" title="Previous place">↑</button><button id="fix-next" title="Next place">↓ Next</button><button id="fix-clear">Clear marks</button></div>
           <div id="body-ed" contenteditable="true" spellcheck="true"></div>
           <textarea id="body-html" class="hidden" spellcheck="false"></textarea>
           <label style="margin-top:14px">Subheadings</label>
@@ -293,14 +300,20 @@ function loadBody(html) {
   setHtmlMode(false);
   $("body-ed").innerHTML = tpl.innerHTML.trim();
   state.origBody = $("body-ed").innerHTML;
+  state.fix = null; clearMarks();
   renderHeads();
 }
-const currentBody = () => (state.htmlMode ? $("body-html").value : $("body-ed").innerHTML);
+function cleanHtml(root) {   // the fix marks are only for the editor; never save them
+  const c = root.cloneNode(true);
+  c.querySelectorAll(".fixmark").forEach((el) => { el.classList.remove("fixmark", "cur", "fixok"); delete el.dataset.fixtip; if (!el.className) el.removeAttribute("class"); });
+  return c.innerHTML;
+}
+const currentBody = () => (state.htmlMode ? $("body-html").value : cleanHtml($("body-ed")));
 const fullBody = () => (state.kept ? state.kept + "\n" : "") + currentBody();
 const bodyDirty = () => currentBody() !== state.origBody;
 function setHtmlMode(on) {
   if (on === !!state.htmlMode) return;
-  if (on) $("body-html").value = $("body-ed").innerHTML;
+  if (on) { clearMarks(); $("body-html").value = $("body-ed").innerHTML; }
   else if (state.htmlMode) $("body-ed").innerHTML = $("body-html").value;
   state.htmlMode = on;
   $("body-ed").classList.toggle("hidden", on); $("body-html").classList.toggle("hidden", !on);
@@ -316,24 +329,107 @@ function renderHeads() {
     return `<li class="${hit ? "kw" : ""}"><span>${h.tagName}</span><input data-i="${i}" value="${escHtml(h.textContent.trim())}"></li>`;
   }).join("") || `<li class="muted">${state.htmlMode ? "Switch back from HTML view to edit subheadings." : "No H2/H3 subheadings yet. Use the H2 button to add one."}</li>`;
 }
-function flash(el) {
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
-  el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600);
+/* ---------- Fix → : mark every place in the post that needs the change ---------- */
+function clearMarks() {
+  $("body-ed").querySelectorAll(".fixmark").forEach((el) => { el.classList.remove("fixmark", "cur", "fixok"); delete el.dataset.fixtip; if (!el.className) el.removeAttribute("class"); });
+  $("fixbar").classList.add("hidden");
+}
+const wc = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+function marksFor(label) {
+  const ed = $("body-ed"), kw = $("f-kw").value.trim(), k = kw.toLowerCase();
+  const txt = (el) => el.textContent.replace(/\s+/g, " ").trim();
+  const blocks = [...ed.querySelectorAll("p, li")].filter((el) => txt(el) && !el.querySelector("p, li"));
+  const heads = [...ed.querySelectorAll("h1, h2, h3, h4, h5, h6")];
+  const has = (el) => k && txt(el).toLowerCase().includes(k);
+  const out = [], add = (el, tip) => out.push({ el, tip });
+  const sents = (el) => S.sentences(txt(el));
+  switch (label) {
+    case "Keyphrase in introduction": {
+      const p = [...ed.querySelectorAll("p")].find((x) => txt(x));
+      if (p) add(p, has(p) ? "✓ The keyphrase is in the first paragraph" : kw ? `Use the keyphrase “${kw}” in this first paragraph` : "Set a focus keyphrase, then use it in this first paragraph");
+      break;
+    }
+    case "Keyphrase density": {
+      const words = wc(txt(ed)), count = k ? (txt(ed).toLowerCase().split(k).length - 1) : 0, per100 = count / Math.max(words / 100, 1);
+      if (per100 > 3) blocks.filter(has).forEach((el) => add(el, "Keyphrase used here — reword some of these to use it less"));
+      else {
+        blocks.filter(has).forEach((el) => add(el, "✓ Keyphrase already used here"));
+        blocks.filter((el) => !has(el) && wc(txt(el)) >= 25).sort((a, b) => wc(txt(b)) - wc(txt(a))).slice(0, Math.max(3, Math.ceil(words / 200) - count))
+          .forEach((el) => add(el, `Mention “${kw || "the keyphrase"}” in this paragraph`));
+      }
+      break;
+    }
+    case "Keyphrase in subheadings": {
+      const sub = heads.filter((h) => /H[23]/.test(h.tagName)), hit = sub.filter((h) => S.mostlyHas(txt(h), kw, 0.75));
+      if (sub.length && hit.length / sub.length > 0.75) hit.slice(1).forEach((h) => add(h, "Too many subheadings use the keyphrase — reword this one"));
+      else sub.filter((h) => !S.mostlyHas(txt(h), kw, 0.75)).forEach((h) => add(h, "Add the keyphrase to this subheading"));
+      break;
+    }
+    case "Text length": { const last = blocks[blocks.length - 1]; if (last) add(last, "Add more text after this (at least 300 words in total)"); break; }
+    case "Internal links": blocks.filter((el) => !el.querySelector("a")).slice(0, 3).forEach((el) => add(el, "Link to one of your books or posts from this paragraph")); break;
+    case "Outbound links": {
+      const off = blocks.filter((el) => /official|notice|website|notification/i.test(txt(el)) && !el.querySelector('a[href^="http"]'));
+      (off.length ? off : blocks.slice(0, 1)).slice(0, 3).forEach((el) => add(el, "Link to the official source (commission website / notice PDF) here"));
+      break;
+    }
+    case "Single H1": heads.filter((h) => h.tagName === "H1").forEach((h) => add(h, "Change this H1 to H2 — the post title is already the H1")); break;
+    case "Heading structure (H1–H6)": {
+      let prev = 1;
+      heads.forEach((h) => { const l = +h.tagName[1]; if (l > prev + 1) add(h, `This ${h.tagName} skips a level — make it H${prev + 1}`); prev = l; });
+      break;
+    }
+    case "Sentence length": blocks.forEach((el) => { const n = sents(el).filter((s) => wc(s) > 20).length; if (n) add(el, `${n} long sentence${n > 1 ? "s" : ""} (over 20 words) — split into shorter ones`); }); break;
+    case "Paragraph length": blocks.filter((el) => el.tagName === "P" && wc(txt(el)) > 150).forEach((el) => add(el, `${wc(txt(el))} words — split this paragraph`)); break;
+    case "Subheading distribution": {
+      let run = 0;
+      [...ed.querySelectorAll("p, li, h2, h3, h4, h5, h6")].forEach((el) => {
+        if (/^H[2-6]$/.test(el.tagName)) { run = 0; return; }
+        if (el.querySelector("p, li")) return;
+        run += wc(txt(el));
+        if (run > 300) { add(el, "Over 300 words without a subheading — add an H2/H3 around here"); run = 0; }
+      });
+      break;
+    }
+    case "Passive voice": blocks.forEach((el) => { const n = sents(el).filter((s) => S.PASSIVE.test(s)).length; if (n) add(el, `Passive voice in ${n} sentence${n > 1 ? "s" : ""} — rewrite as “X does Y”`); }); break;
+    case "Transition words": blocks.filter((el) => { const ss = sents(el); return ss.length >= 2 && !ss.some((s) => S.TW.test(s)); })
+      .forEach((el) => add(el, "No transition words — add one (also, however, so, then, for example…)")); break;
+    case "Consecutive sentences": blocks.forEach((el) => {
+      const f = sents(el).map((s) => s.split(" ")[0].toLowerCase()); let run = 1;
+      for (let i = 1; i < f.length; i++) { run = f[i] === f[i - 1] ? run + 1 : 1; if (run === 3) { add(el, `3+ sentences start with “${f[i]}” — vary the start`); break; } }
+    }); break;
+    case "Flesch reading ease": blocks.filter((el) => wc(txt(el)) >= 20).map((el) => [el, S.flesch(txt(el))]).filter(([, f]) => f < 50)
+      .sort((a, b) => a[1] - b[1]).slice(0, 6).forEach(([el, f]) => add(el, `Hard to read (score ${f}) — use shorter words and sentences`)); break;
+  }
+  return out.slice(0, 40);
+}
+function applyMarks(scroll) {
+  clearMarks();
+  const label = state.fix; if (!label) return;
+  const ms = marksFor(label);
+  ms.forEach(({ el, tip }) => { el.classList.add("fixmark"); el.classList.toggle("fixok", tip.startsWith("✓")); el.dataset.fixtip = tip; });
+  state.marks = ms.map((m) => m.el);
+  const todo = ms.filter((m) => !m.tip.startsWith("✓")).length;
+  $("fixbar").classList.remove("hidden");
+  $("fixbar-text").textContent = todo ? `${label}: ${todo} place${todo === 1 ? "" : "s"} to fix, marked in red below` : `${label}: nothing left to fix here ✓`;
+  $("fix-prev").disabled = $("fix-next").disabled = ms.length < 2;
+  if (scroll) { state.markIdx = 0; showMark(); }
+}
+function showMark() {
+  const ms = state.marks || []; if (!ms.length) return;
+  state.markIdx = (state.markIdx + ms.length) % ms.length;
+  ms.forEach((el, i) => el.classList.toggle("cur", i === state.markIdx));
+  const el = ms[state.markIdx], box = $("body-ed");
+  $("content-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - 40, behavior: "smooth" });
 }
 function goFix(label) {
   setHtmlMode(false);
-  const ed = $("body-ed");
-  if (label === "Keyphrase in subheadings") { $("heads").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-  if (label === "Keyphrase in introduction") {
-    const p = [...ed.querySelectorAll("p")].find((x) => x.textContent.trim()) || ed;
-    flash(p);
-    const r = document.createRange(); r.setStart(p, 0); r.collapse(true);
-    ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-    toast("Cursor is at the start of the first paragraph. Type a sentence with the keyphrase, or click + Keyphrase.");
-    return;
+  state.fix = label;
+  applyMarks(true);
+  if (label === "Keyphrase in introduction" && state.marks && state.marks[0]) {
+    const p = state.marks[0], r = document.createRange(); r.setStart(p, 0); r.collapse(true);
+    $("body-ed").focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
   }
-  $("content-card").scrollIntoView({ behavior: "smooth", block: "start" });
-  if (/links/i.test(label)) toast("Select some text in the post, then click 🔗 Link.");
 }
 const CONTENT_FIXES = new Set(["Keyphrase in introduction", "Keyphrase density", "Keyphrase in subheadings", "Text length",
   "Internal links", "Outbound links", "Single H1", "Heading structure (H1–H6)", "Sentence length", "Paragraph length",
@@ -471,7 +567,7 @@ $("f-kw").addEventListener("input", () => { refresh(); renderHeads(); });
 
 /* content editor events */
 let edTimer;
-const onBodyEdit = () => { clearTimeout(edTimer); edTimer = setTimeout(() => { refresh(); renderHeads(); }, 250); };
+const onBodyEdit = () => { clearTimeout(edTimer); edTimer = setTimeout(() => { refresh(); renderHeads(); if (state.fix && !state.htmlMode) applyMarks(false); }, 400); };
 $("body-ed").addEventListener("input", onBodyEdit);
 $("body-html").addEventListener("input", onBodyEdit);
 let savedRange = null;
@@ -510,6 +606,9 @@ $("heads").addEventListener("input", (e) => {
   clearTimeout(edTimer); edTimer = setTimeout(refresh, 250);
 });
 $("heads").addEventListener("change", renderHeads);
+$("fix-next").addEventListener("click", () => { state.markIdx++; showMark(); });
+$("fix-prev").addEventListener("click", () => { state.markIdx--; showMark(); });
+$("fix-clear").addEventListener("click", () => { state.fix = null; clearMarks(); });
 $("checks").addEventListener("click", (e) => { const a = e.target.closest("[data-fix]"); if (a) { e.preventDefault(); goFix(a.dataset.fix); } });
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   state.tab = b.dataset.tab; document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); refresh();
