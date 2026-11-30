@@ -165,7 +165,7 @@
     return lines.join("\n");
   }
 
-  const api = { analyse, formatReport, flesch, text, GOOD, OK, BAD, DOT, VERDICT_DOT };
+  const api = { analyse, formatReport, flesch, text, sentences, mostlyHas, PASSIVE, TW, GOOD, OK, BAD, DOT, VERDICT_DOT };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DPSEO = api;
 })(this);
