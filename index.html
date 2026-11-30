@@ -49,6 +49,21 @@
   .hidden{display:none!important}
   .muted{color:#8a8a8a}
   .err{background:#fedad9;color:#8e1f0b;padding:10px 12px;border-radius:8px;margin-bottom:12px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:4px;padding:6px;border:1px solid #8a8a8a;border-bottom:0;border-radius:8px 8px 0 0;background:#f7f7f7;position:sticky;top:0;z-index:2}
+  .toolbar button{padding:4px 8px;font-size:12px}
+  .toolbar .sep{width:1px;background:#d0d0d0;margin:0 2px}
+  #body-ed,#body-html{border:1px solid #8a8a8a;border-radius:0 0 8px 8px;min-height:320px;max-height:70vh;overflow:auto;padding:12px 14px;background:#fff;outline:none}
+  #body-html{width:100%;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+  #body-ed h2{font-size:20px;margin:18px 0 8px}#body-ed h3{font-size:17px;margin:14px 0 6px}#body-ed h4{font-size:15px}
+  #body-ed p{margin:0 0 10px}#body-ed table{border-collapse:collapse}#body-ed td,#body-ed th{border:1px solid #ddd;padding:4px 6px}
+  #body-ed img{max-width:100%;height:auto}#body-ed a{text-decoration:underline}
+  #body-ed .flash{outline:3px solid #ffb800;outline-offset:2px;transition:outline-color 1.5s}
+  .heads{list-style:none;margin:8px 0 0;padding:0}
+  .heads li{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+  .heads li span{font-size:11px;font-weight:700;color:var(--sub);width:24px;flex:none}
+  .heads li.kw input{border-color:var(--good)}
+  .fix{margin-left:6px;font-size:12px;white-space:nowrap}
+  @media (min-width:801px){.grid>div:last-child>.card{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto}}
 </style>
 </head>
 <body>
@@ -108,6 +123,38 @@
           <label for="f-alt">Featured image alt text</label>
           <input id="f-alt">
           <div class="help" id="h-alt"></div>
+        </div>
+        <div class="card" id="content-card">
+          <div class="row"><h2 class="grow" style="margin:0">Post content</h2><span class="help" id="body-state"></span></div>
+          <div class="help" style="margin:4px 0 10px">Edit the post here. The checks on the right update as you type, and <b>Save</b> publishes the change.</div>
+          <div class="toolbar" id="toolbar">
+            <button data-cmd="formatBlock" data-arg="P" title="Normal paragraph">¶ Text</button>
+            <button data-cmd="formatBlock" data-arg="H2" title="Heading 2">H2</button>
+            <button data-cmd="formatBlock" data-arg="H3" title="Heading 3">H3</button>
+            <button data-cmd="formatBlock" data-arg="H4" title="Heading 4">H4</button>
+            <span class="sep"></span>
+            <button data-cmd="bold" title="Bold"><b>B</b></button>
+            <button data-cmd="italic" title="Italic"><i>I</i></button>
+            <button data-cmd="insertUnorderedList" title="Bullet list">• List</button>
+            <button data-cmd="insertOrderedList" title="Numbered list">1. List</button>
+            <span class="sep"></span>
+            <button data-act="link" title="Link the selected text">🔗 Link</button>
+            <button data-cmd="unlink" title="Remove link">Unlink</button>
+            <button data-act="kw" title="Type the focus keyphrase at the cursor">+ Keyphrase</button>
+            <span class="sep"></span>
+            <button data-cmd="undo" title="Undo">↶</button>
+            <button data-cmd="redo" title="Redo">↷</button>
+            <button data-act="html" id="html-btn" title="Edit the HTML code">&lt;/&gt; HTML</button>
+          </div>
+          <div id="link-row" class="row hidden" style="padding:6px;border:1px solid #8a8a8a;border-bottom:0;background:#fff">
+            <input id="link-url" class="grow" placeholder="https://… (paste the link address)" style="width:auto">
+            <button id="link-apply" class="primary">Add link</button><button id="link-cancel">Cancel</button>
+          </div>
+          <div id="body-ed" contenteditable="true" spellcheck="true"></div>
+          <textarea id="body-html" class="hidden" spellcheck="false"></textarea>
+          <label style="margin-top:14px">Subheadings</label>
+          <div class="help">Rename H2/H3 subheadings here. Green = includes the keyphrase.</div>
+          <ul class="heads" id="heads"></ul>
         </div>
         <div class="card">
           <h2>Google preview</h2>
@@ -185,8 +232,8 @@ async function loadMore() {
 
 function inputsFor(p, over = {}) {
   const f = { keyphrase: p.mf.focus_keyphrase, seoTitle: p.mf.title_tag || p.title, metaDescription: p.mf.description_tag,
-    imageAlt: p.image ? p.image.altText || "" : "", ...over };
-  return { ...f, title: p.title, handle: p.handle, body: p.body, siteHost: state.domain,
+    imageAlt: p.image ? p.image.altText || "" : "", body: p.body, ...over };
+  return { ...f, title: p.title, handle: p.handle, siteHost: state.domain,
     url: `https://${state.domain}/blogs/${state.blog.handle}/${p.handle}` };
 }
 function badge(verdict) {
@@ -229,15 +276,73 @@ function openPost(id) {
   $("f-alt").value = p.image ? p.image.altText || "" : "";
   $("f-alt").disabled = !p.image;
   $("h-alt").textContent = p.image ? "Describe the image; include the keyphrase if it fits naturally." : "This post has no featured image.";
+  loadBody(p.body);
   $("list-view").classList.add("hidden"); $("edit-view").classList.remove("hidden");
   window.scrollTo(0, 0);
   refresh();
 }
-function form() { return { keyphrase: $("f-kw").value.trim(), seoTitle: $("f-title").value.trim(), metaDescription: $("f-desc").value.trim(), imageAlt: $("f-alt").value.trim() }; }
+
+/* ---------- post content editor ---------- */
+// The bot's inline <style> and its hidden editor-only boxes are kept aside untouched and put back on save.
+const KEEP = "style, .dp-review, .dp-seo-report";
+function loadBody(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html || "";
+  state.kept = [...tpl.content.querySelectorAll(KEEP)].map((el) => { const h = el.outerHTML; el.remove(); return h; }).join("\n");
+  setHtmlMode(false);
+  $("body-ed").innerHTML = tpl.innerHTML.trim();
+  state.origBody = $("body-ed").innerHTML;
+  renderHeads();
+}
+const currentBody = () => (state.htmlMode ? $("body-html").value : $("body-ed").innerHTML);
+const fullBody = () => (state.kept ? state.kept + "\n" : "") + currentBody();
+const bodyDirty = () => currentBody() !== state.origBody;
+function setHtmlMode(on) {
+  if (on === !!state.htmlMode) return;
+  if (on) $("body-html").value = $("body-ed").innerHTML;
+  else if (state.htmlMode) $("body-ed").innerHTML = $("body-html").value;
+  state.htmlMode = on;
+  $("body-ed").classList.toggle("hidden", on); $("body-html").classList.toggle("hidden", !on);
+  $("html-btn").classList.toggle("primary", on);
+  document.querySelectorAll("#toolbar button:not(#html-btn)").forEach((b) => (b.disabled = on));
+}
+function renderHeads() {
+  const kw = $("f-kw").value.trim().toLowerCase();
+  const hs = state.htmlMode ? [] : [...$("body-ed").querySelectorAll("h2, h3")];
+  const words = kw.match(/[a-z0-9]+/g) || [];
+  $("heads").innerHTML = hs.map((h, i) => {
+    const t = h.textContent.trim().toLowerCase(), hit = words.length && words.filter((w) => t.includes(w)).length >= 0.75 * words.length;
+    return `<li class="${hit ? "kw" : ""}"><span>${h.tagName}</span><input data-i="${i}" value="${escHtml(h.textContent.trim())}"></li>`;
+  }).join("") || `<li class="muted">${state.htmlMode ? "Switch back from HTML view to edit subheadings." : "No H2/H3 subheadings yet. Use the H2 button to add one."}</li>`;
+}
+function flash(el) {
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600);
+}
+function goFix(label) {
+  setHtmlMode(false);
+  const ed = $("body-ed");
+  if (label === "Keyphrase in subheadings") { $("heads").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  if (label === "Keyphrase in introduction") {
+    const p = [...ed.querySelectorAll("p")].find((x) => x.textContent.trim()) || ed;
+    flash(p);
+    const r = document.createRange(); r.setStart(p, 0); r.collapse(true);
+    ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    toast("Cursor is at the start of the first paragraph. Type a sentence with the keyphrase, or click + Keyphrase.");
+    return;
+  }
+  $("content-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (/links/i.test(label)) toast("Select some text in the post, then click 🔗 Link.");
+}
+const CONTENT_FIXES = new Set(["Keyphrase in introduction", "Keyphrase density", "Keyphrase in subheadings", "Text length",
+  "Internal links", "Outbound links", "Single H1", "Heading structure (H1–H6)", "Sentence length", "Paragraph length",
+  "Subheading distribution", "Passive voice", "Transition words", "Consecutive sentences", "Flesch reading ease"]);
+
+function form() { return { keyphrase: $("f-kw").value.trim(), seoTitle: $("f-title").value.trim(), metaDescription: $("f-desc").value.trim(), imageAlt: $("f-alt").value.trim(), body: fullBody() }; }
 function dirty() {
   const p = state.current, f = form();
   return f.keyphrase !== p.mf.focus_keyphrase || f.seoTitle !== p.mf.title_tag || f.metaDescription !== p.mf.description_tag ||
-    (p.image && f.imageAlt !== (p.image.altText || ""));
+    (p.image && f.imageAlt !== (p.image.altText || "")) || bodyDirty();
 }
 function meter(el, len, lo, hi, max) {
   const pct = Math.min(100, (len / max) * 100), c = len >= lo && len <= hi ? "var(--good)" : len > hi + 10 || len < lo / 2 ? "var(--bad)" : "var(--ok)";
@@ -257,7 +362,9 @@ function refresh() {
   $("t-rd").innerHTML = `<span class="dot d-${VCLASS[rep.readabilityVerdict]}" style="margin:0"></span>`;
   const order = { bad: 0, ok: 1, good: 2 };
   const list = [...(state.tab === "seo" ? rep.seo : rep.readability)].sort((a, b) => order[a.status] - order[b.status]);
-  $("checks").innerHTML = list.map((c) => `<li><span class="dot d-${c.status}"></span><div><b>${escHtml(c.label)}:</b> ${escHtml(c.message)}</div></li>`).join("");
+  $("checks").innerHTML = list.map((c) => `<li><span class="dot d-${c.status}"></span><div><b>${escHtml(c.label)}:</b> ${escHtml(c.message)}${
+    c.status !== "good" && CONTENT_FIXES.has(c.label) ? `<a href="#" class="fix" data-fix="${escHtml(c.label)}">Fix →</a>` : ""}</div></li>`).join("");
+  $("body-state").textContent = bodyDirty() ? "Unsaved changes to the post" : "";
   $("stats").textContent = state.tab === "seo"
     ? `Verdict: ${rep.seoVerdict} · ${rep.stats.words} words · keyphrase used ${rep.stats.keyphraseCount}×`
     : `Verdict: ${rep.readabilityVerdict}`;
@@ -297,17 +404,22 @@ async function save() {
       if (v === p.mf[key]) continue;
       if (v) writes.push([ns, key, "single_line_text_field", v]); else dels.push([ns, key]);
     }
-    const next = { ...p, mf: { ...p.mf, title_tag: f.seoTitle, description_tag: f.metaDescription, focus_keyphrase: f.keyphrase } };
+    const next = { ...p, body: f.body, mf: { ...p.mf, title_tag: f.seoTitle, description_tag: f.metaDescription, focus_keyphrase: f.keyphrase } };
     if (p.image) next.image = { ...p.image, altText: f.imageAlt };
     const r = S.analyse(inputsFor(next));
+    // post text and image alt first, so the scores are only written once the post itself saved
+    const art = {};
+    if (bodyDirty()) art.body = f.body;
+    if (p.image && f.imageAlt !== (p.image.altText || "")) art.image = { altText: f.imageAlt };
+    if (Object.keys(art).length) {
+      const d = await gql(`mutation($id: ID!, $a: ArticleUpdateInput!) { articleUpdate(id: $id, article: $a) { userErrors { field message } } }`,
+        { id: p.id, a: art });
+      if (d.articleUpdate.userErrors.length) throw new Error(d.articleUpdate.userErrors.map((e) => e.message).join("; "));
+      if (art.body !== undefined) { p.body = f.body; state.origBody = currentBody(); }
+    }
     writes.push(...scoreWrites(p, r));
     await setMetafields(p.id, writes);
     await deleteMetafields(p.id, dels);
-    if (p.image && f.imageAlt !== (p.image.altText || "")) {
-      const d = await gql(`mutation($id: ID!, $a: ArticleUpdateInput!) { articleUpdate(id: $id, article: $a) { userErrors { field message } } }`,
-        { id: p.id, a: { image: { altText: f.imageAlt } } });
-      if (d.articleUpdate.userErrors.length) throw new Error(d.articleUpdate.userErrors.map((e) => e.message).join("; "));
-    }
     Object.assign(p.mf, next.mf);
     p.mf.seo_score = `${S.VERDICT_DOT[r.seoVerdict]} ${r.seoVerdict}`;
     p.mf.readability_score = `${S.VERDICT_DOT[r.readabilityVerdict]} ${r.readabilityVerdict}`;
@@ -353,7 +465,50 @@ $("back").addEventListener("click", () => {
   $("edit-view").classList.add("hidden"); $("list-view").classList.remove("hidden"); renderList();
 });
 $("save").addEventListener("click", save);
-["f-kw", "f-title", "f-desc", "f-alt"].forEach((id) => $(id).addEventListener("input", refresh));
+["f-title", "f-desc", "f-alt"].forEach((id) => $(id).addEventListener("input", refresh));
+$("f-kw").addEventListener("input", () => { refresh(); renderHeads(); });
+
+/* content editor events */
+let edTimer;
+const onBodyEdit = () => { clearTimeout(edTimer); edTimer = setTimeout(() => { refresh(); renderHeads(); }, 250); };
+$("body-ed").addEventListener("input", onBodyEdit);
+$("body-html").addEventListener("input", onBodyEdit);
+let savedRange = null;
+const keepRange = () => { const s = getSelection(); if (s.rangeCount && $("body-ed").contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); };
+const restoreRange = () => { if (!savedRange) return false; $("body-ed").focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); return true; };
+$("toolbar").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });   // keep the text selection
+$("toolbar").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.act === "html") { setHtmlMode(!state.htmlMode); renderHeads(); return; }
+  if (b.dataset.act === "link") {
+    keepRange();
+    if (!savedRange || savedRange.collapsed) { toast("Select the words to link first, then click 🔗 Link.", true); return; }
+    $("link-row").classList.remove("hidden"); $("link-url").value = ""; $("link-url").focus(); return;
+  }
+  if (b.dataset.act === "kw") {
+    const kw = $("f-kw").value.trim();
+    if (!kw) { toast("Type a focus keyphrase first.", true); return; }
+    document.execCommand("insertText", false, kw); onBodyEdit(); return;
+  }
+  document.execCommand(b.dataset.cmd, false, b.dataset.arg ? `<${b.dataset.arg}>` : null);
+  onBodyEdit();
+});
+$("link-apply").addEventListener("click", () => {
+  let url = $("link-url").value.trim();
+  if (!url) return;
+  if (!/^(https?:|mailto:|\/|#)/i.test(url)) url = "https://" + url;
+  if (restoreRange()) document.execCommand("createLink", false, url);
+  $("link-row").classList.add("hidden"); onBodyEdit();
+});
+$("link-url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("link-apply").click(); } });
+$("link-cancel").addEventListener("click", () => $("link-row").classList.add("hidden"));
+$("heads").addEventListener("input", (e) => {
+  const i = e.target.dataset.i; if (i === undefined) return;
+  const h = $("body-ed").querySelectorAll("h2, h3")[+i]; if (h) h.textContent = e.target.value;
+  clearTimeout(edTimer); edTimer = setTimeout(refresh, 250);
+});
+$("heads").addEventListener("change", renderHeads);
+$("checks").addEventListener("click", (e) => { const a = e.target.closest("[data-fix]"); if (a) { e.preventDefault(); goFix(a.dataset.fix); } });
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   state.tab = b.dataset.tab; document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); refresh();
 }));
