@@ -54,7 +54,7 @@
   .toolbar .sep{width:1px;background:#d0d0d0;margin:0 2px}
   #body-ed,#body-html{border:1px solid #8a8a8a;border-radius:0 0 8px 8px;min-height:320px;max-height:70vh;overflow:auto;padding:12px 14px;background:#fff;outline:none}
   #body-html{width:100%;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
-  #body-ed h2{font-size:20px;margin:18px 0 8px}#body-ed h3{font-size:17px;margin:14px 0 6px}#body-ed h4{font-size:15px}
+  #body-ed h1{font-size:24px;margin:18px 0 8px}#body-ed h2{font-size:20px;margin:18px 0 8px}#body-ed h3{font-size:17px;margin:14px 0 6px}#body-ed h4{font-size:15px}
   #body-ed p{margin:0 0 10px}#body-ed table{border-collapse:collapse}#body-ed td,#body-ed th{border:1px solid #ddd;padding:4px 6px}
   #body-ed img{max-width:100%;height:auto}#body-ed a{text-decoration:underline}
   #body-ed .flash{outline:3px solid #ffb800;outline-offset:2px;transition:outline-color 1.5s}
@@ -129,6 +129,7 @@
           <div class="help" style="margin:4px 0 10px">Edit the post here. The checks on the right update as you type, and <b>Save</b> publishes the change.</div>
           <div class="toolbar" id="toolbar">
             <button data-cmd="formatBlock" data-arg="P" title="Normal paragraph">¶ Text</button>
+            <button data-cmd="formatBlock" data-arg="H1" title="Heading 1 (the post title is already the page's H1)">H1</button>
             <button data-cmd="formatBlock" data-arg="H2" title="Heading 2">H2</button>
             <button data-cmd="formatBlock" data-arg="H3" title="Heading 3">H3</button>
             <button data-cmd="formatBlock" data-arg="H4" title="Heading 4">H4</button>
@@ -491,6 +492,7 @@ $("toolbar").addEventListener("click", (e) => {
     document.execCommand("insertText", false, kw); onBodyEdit(); return;
   }
   document.execCommand(b.dataset.cmd, false, b.dataset.arg ? `<${b.dataset.arg}>` : null);
+  if (b.dataset.arg === "H1") toast("Added an H1. Your theme already shows the post title as the page's H1, so Google will see two. H2 is usually the better choice.");
   onBodyEdit();
 });
 $("link-apply").addEventListener("click", () => {
