@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="shopify-api-key" content="7c6749bf4d37bdc5977db79749594253">
+<title>Drishti SEO</title>
+<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
+<script src="seo.js"></script>
+<style>
+  :root{--bg:#f1f1f1;--card:#fff;--ink:#303030;--sub:#616161;--line:#e3e3e3;--good:#29845a;--ok:#b98900;--bad:#e51c00;--btn:#303030;--accent:#005bd3}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"San Francisco","Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border-radius:12px;box-shadow:0 1px 0 rgba(0,0,0,.07),0 0 0 1px rgba(0,0,0,.05);padding:16px;margin-bottom:16px}
+  h1{font-size:20px;margin:0 0 4px} h2{font-size:15px;margin:0 0 12px} .sub{color:var(--sub)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .grow{flex:1}
+  input,textarea,select{width:100%;font:inherit;padding:7px 10px;border:1px solid #8a8a8a;border-radius:8px;background:#fff;color:var(--ink)}
+  textarea{resize:vertical;min-height:72px}
+  label{display:block;font-weight:600;margin:12px 0 4px}
+  .help{font-size:12px;color:var(--sub);margin-top:4px}
+  button{font:inherit;font-weight:600;border-radius:8px;padding:6px 12px;border:0;cursor:pointer;background:#fff;color:var(--ink);box-shadow:0 0 0 1px #c9c9c9 inset}
+  button.primary{background:var(--btn);color:#fff;box-shadow:none}
+  button:disabled{opacity:.5;cursor:default}
+  a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+  table{width:100%;border-collapse:collapse}
+  th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{font-size:12px;color:var(--sub);font-weight:600}
+  tr.post{cursor:pointer} tr.post:hover{background:#f7f7f7}
+  .badge{display:inline-flex;align-items:center;gap:4px;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600;white-space:nowrap}
+  .b-good{background:#cdfee1;color:#0c5132}.b-ok{background:#ffef9d;color:#4f4700}.b-bad{background:#fedad9;color:#8e1f0b}.b-none{background:#e3e3e3;color:#616161}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none;margin-top:4px}
+  .d-good{background:var(--good)}.d-ok{background:var(--ok)}.d-bad{background:var(--bad)}
+  .checks{list-style:none;margin:0;padding:0}
+  .checks li{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid #f0f0f0}
+  .checks b{font-weight:600}
+  .meter{height:6px;border-radius:3px;background:#e3e3e3;margin-top:6px;overflow:hidden}
+  .meter i{display:block;height:100%}
+  .serp{border:1px solid var(--line);border-radius:8px;padding:12px;font-family:Arial,sans-serif}
+  .serp .u{color:#202124;font-size:12px;overflow-wrap:anywhere}
+  .serp .t{color:#1a0dab;font-size:19px;line-height:1.3;margin:2px 0}
+  .serp .d{color:#4d5156;font-size:13px}
+  .grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+  @media (max-width:800px){.grid{grid-template-columns:1fr}.hide-sm{display:none}.badge{white-space:normal}}
+  .tabs{display:flex;gap:4px;margin-bottom:8px}
+  .tabs button{box-shadow:none;background:transparent}
+  .tabs button.on{background:#e3e3e3}
+  .hidden{display:none!important}
+  .muted{color:#8a8a8a}
+  .err{background:#fedad9;color:#8e1f0b;padding:10px 12px;border-radius:8px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="error" class="err hidden"></div>
+
+  <!-- LIST -->
+  <section id="list-view">
+    <div class="card">
+      <div class="row">
+        <div class="grow"><h1>Drishti SEO</h1><div class="sub">Yoast-style SEO and readability checks for every blog post.</div></div>
+        <select id="blog" style="width:auto"></select>
+        <button id="recheck">Re-check all posts</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <input id="search" class="grow" placeholder="Search posts">
+        <select id="filter" style="width:auto">
+          <option value="">All scores</option><option value="bad">Needs improvement</option>
+          <option value="ok">OK</option><option value="good">Good</option><option value="nokw">No focus keyphrase</option>
+        </select>
+      </div>
+      <div id="counts" class="sub" style="margin-top:8px"></div>
+    </div>
+    <div class="card" style="padding:0 8px">
+      <table>
+        <thead><tr><th>Post</th><th class="hide-sm">Focus keyphrase</th><th>SEO</th><th>Readability</th><th class="hide-sm">Status</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="5" class="muted">Loading posts…</td></tr></tbody>
+      </table>
+      <div class="row" style="justify-content:center;padding:12px"><button id="more" class="hidden">Load more</button></div>
+    </div>
+  </section>
+
+  <!-- EDITOR -->
+  <section id="edit-view" class="hidden">
+    <div class="row" style="margin-bottom:12px">
+      <button id="back">← All posts</button>
+      <div class="grow"><b id="e-title"></b></div>
+      <a id="e-open" target="_top">Edit post text in Shopify</a>
+      <button id="save" class="primary" disabled>Save</button>
+    </div>
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h2>Search engine listing</h2>
+          <label for="f-kw">Focus keyphrase</label>
+          <input id="f-kw" placeholder="e.g. UPPCS admit card 2026">
+          <div class="help">The search phrase you want this post to rank for.</div>
+          <label for="f-title">SEO title</label>
+          <input id="f-title">
+          <div class="meter"><i id="m-title"></i></div><div class="help" id="c-title"></div>
+          <label for="f-desc">Meta description</label>
+          <textarea id="f-desc"></textarea>
+          <div class="meter"><i id="m-desc"></i></div><div class="help" id="c-desc"></div>
+          <label>URL slug</label>
+          <input id="f-slug" disabled>
+          <div class="help">Change the URL in Shopify's own editor, and tick "Create a URL redirect" there so old links keep working.</div>
+          <label for="f-alt">Featured image alt text</label>
+          <input id="f-alt">
+          <div class="help" id="h-alt"></div>
+        </div>
+        <div class="card">
+          <h2>Google preview</h2>
+          <div class="serp"><div class="u" id="p-url"></div><div class="t" id="p-title"></div><div class="d" id="p-desc"></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="tabs"><button data-tab="seo" class="on">SEO <span id="t-seo"></span></button><button data-tab="rd">Readability <span id="t-rd"></span></button></div>
+          <ul class="checks" id="checks"></ul>
+          <div class="help" id="stats" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const API = "shopify:admin/api/graphql.json";
+const S = DPSEO;
+const $ = (id) => document.getElementById(id);
+const state = { blogs: [], blog: null, posts: [], cursor: null, hasNext: false, domain: "", current: null, tab: "seo" };
+const VCLASS = { Good: "good", OK: "ok", "Needs improvement": "bad" };
+const NODATE = /^Checked [^·]*· /;
+
+async function gql(query, variables = {}) {
+  const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, variables }) });
+  const j = await r.json();
+  if (j.errors) throw new Error(j.errors.map((e) => e.message).join("; "));
+  return j.data;
+}
+function showError(e) { $("error").textContent = "Something went wrong: " + (e.message || e); $("error").classList.remove("hidden"); console.error(e); }
+function toast(msg, isError) { try { shopify.toast.show(msg, { isError }); } catch (_) { alert(msg); } }
+const escHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const numId = (gid) => gid.split("/").pop();
+
+const FIELDS = `id title handle body isPublished updatedAt
+  image { url altText }
+  title_tag: metafield(namespace:"global", key:"title_tag") { value }
+  description_tag: metafield(namespace:"global", key:"description_tag") { value }
+  focus_keyphrase: metafield(namespace:"seo", key:"focus_keyphrase") { value }
+  seo_score: metafield(namespace:"seo", key:"seo_score") { value }
+  readability_score: metafield(namespace:"seo", key:"readability_score") { value }
+  analysis: metafield(namespace:"seo", key:"analysis") { value }`;
+const MF = ["title_tag", "description_tag", "focus_keyphrase", "seo_score", "readability_score", "analysis"];
+
+function normalise(n) { n.mf = {}; MF.forEach((k) => { n.mf[k] = (n[k] && n[k].value) || ""; delete n[k]; }); return n; }
+
+async function init() {
+  try {
+    const d = await gql(`{ shop { primaryDomain { host } } blogs(first: 20) { nodes { id title handle } } }`);
+    state.domain = d.shop.primaryDomain.host;
+    state.blogs = d.blogs.nodes;
+    $("blog").innerHTML = state.blogs.map((b) => `<option value="${b.id}">${escHtml(b.title)}</option>`).join("");
+    $("blog").classList.toggle("hidden", state.blogs.length < 2);
+    if (!state.blogs.length) { $("rows").innerHTML = `<tr><td colspan="5" class="muted">No blogs found.</td></tr>`; return; }
+    await loadBlog(state.blogs[0].id);
+  } catch (e) { showError(e); }
+}
+
+async function loadBlog(id) {
+  state.blog = state.blogs.find((b) => b.id === id);
+  state.posts = []; state.cursor = null;
+  await loadMore();
+}
+
+async function loadMore() {
+  const d = await gql(`query($id: ID!, $after: String) { blog(id: $id) { articles(first: 50, after: $after, reverse: true) {
+      nodes { ${FIELDS} } pageInfo { hasNextPage endCursor } } } }`, { id: state.blog.id, after: state.cursor });
+  const page = d.blog.articles;
+  state.posts.push(...page.nodes.map(normalise));
+  state.cursor = page.pageInfo.endCursor; state.hasNext = page.pageInfo.hasNextPage;
+  renderList();
+}
+
+function inputsFor(p, over = {}) {
+  const f = { keyphrase: p.mf.focus_keyphrase, seoTitle: p.mf.title_tag || p.title, metaDescription: p.mf.description_tag,
+    imageAlt: p.image ? p.image.altText || "" : "", ...over };
+  return { ...f, title: p.title, handle: p.handle, body: p.body, siteHost: state.domain,
+    url: `https://${state.domain}/blogs/${state.blog.handle}/${p.handle}` };
+}
+function badge(verdict) {
+  if (!verdict) return `<span class="badge b-none">Not checked</span>`;
+  const v = verdict.replace(/^\S+\s/, "");
+  return `<span class="badge b-${VCLASS[v] || "none"}">${escHtml(v)}</span>`;
+}
+
+function renderList() {
+  const q = $("search").value.trim().toLowerCase(), f = $("filter").value;
+  const shown = state.posts.filter((p) => {
+    if (q && !(p.title + " " + p.handle + " " + p.mf.focus_keyphrase).toLowerCase().includes(q)) return false;
+    if (f === "nokw") return !p.mf.focus_keyphrase;
+    if (f) return VCLASS[(p.mf.seo_score || "").replace(/^\S+\s/, "")] === f;
+    return true;
+  });
+  $("rows").innerHTML = shown.map((p) => `<tr class="post" data-id="${p.id}">
+      <td><a href="#" data-id="${p.id}">${escHtml(p.title)}</a><div class="help">/${escHtml(p.handle)}</div></td>
+      <td class="hide-sm">${p.mf.focus_keyphrase ? escHtml(p.mf.focus_keyphrase) : '<span class="muted">Not set</span>'}</td>
+      <td>${badge(p.mf.seo_score)}</td><td>${badge(p.mf.readability_score)}</td>
+      <td class="hide-sm">${p.isPublished ? "Visible" : '<span class="muted">Hidden</span>'}</td></tr>`).join("")
+    || `<tr><td colspan="5" class="muted">No posts match.</td></tr>`;
+  const bad = state.posts.filter((p) => (p.mf.seo_score || "").includes("Needs")).length;
+  const nokw = state.posts.filter((p) => !p.mf.focus_keyphrase).length;
+  $("counts").textContent = `${state.posts.length} posts loaded · ${bad} need SEO work · ${nokw} without a focus keyphrase`;
+  $("more").classList.toggle("hidden", !state.hasNext);
+}
+
+/* ---------- editor ---------- */
+function openPost(id) {
+  const p = state.posts.find((x) => x.id === id);
+  state.current = p;
+  $("e-title").textContent = p.title;
+  $("e-open").href = `shopify://admin/content/articles/${numId(p.id)}`;
+  $("f-kw").value = p.mf.focus_keyphrase;
+  $("f-title").value = p.mf.title_tag;
+  $("f-title").placeholder = p.title;
+  $("f-desc").value = p.mf.description_tag;
+  $("f-slug").value = p.handle;
+  $("f-alt").value = p.image ? p.image.altText || "" : "";
+  $("f-alt").disabled = !p.image;
+  $("h-alt").textContent = p.image ? "Describe the image; include the keyphrase if it fits naturally." : "This post has no featured image.";
+  $("list-view").classList.add("hidden"); $("edit-view").classList.remove("hidden");
+  window.scrollTo(0, 0);
+  refresh();
+}
+function form() { return { keyphrase: $("f-kw").value.trim(), seoTitle: $("f-title").value.trim(), metaDescription: $("f-desc").value.trim(), imageAlt: $("f-alt").value.trim() }; }
+function dirty() {
+  const p = state.current, f = form();
+  return f.keyphrase !== p.mf.focus_keyphrase || f.seoTitle !== p.mf.title_tag || f.metaDescription !== p.mf.description_tag ||
+    (p.image && f.imageAlt !== (p.image.altText || ""));
+}
+function meter(el, len, lo, hi, max) {
+  const pct = Math.min(100, (len / max) * 100), c = len >= lo && len <= hi ? "var(--good)" : len > hi + 10 || len < lo / 2 ? "var(--bad)" : "var(--ok)";
+  el.style.width = pct + "%"; el.style.background = c;
+}
+let rep = null;
+function refresh() {
+  const p = state.current, f = form();
+  rep = S.analyse(inputsFor(p, { ...f, seoTitle: f.seoTitle || p.title }));
+  const st = rep.preview.title, sd = f.metaDescription;
+  meter($("m-title"), st.length, 30, 60, 75); $("c-title").textContent = `${st.length} / 60 characters` + (f.seoTitle ? "" : " (using the post title)");
+  meter($("m-desc"), sd.length, 120, 156, 180); $("c-desc").textContent = `${sd.length} / 156 characters`;
+  $("p-url").textContent = `${state.domain} › blogs › ${state.blog.handle} › ${p.handle}`;
+  $("p-title").textContent = st.length > 60 ? st.slice(0, 58) + "…" : st;
+  $("p-desc").textContent = sd ? (sd.length > 158 ? sd.slice(0, 155) + "…" : sd) : "Google will pick text from the post. Write a meta description to control this.";
+  $("t-seo").innerHTML = `<span class="dot d-${VCLASS[rep.seoVerdict]}" style="margin:0"></span>`;
+  $("t-rd").innerHTML = `<span class="dot d-${VCLASS[rep.readabilityVerdict]}" style="margin:0"></span>`;
+  const order = { bad: 0, ok: 1, good: 2 };
+  const list = [...(state.tab === "seo" ? rep.seo : rep.readability)].sort((a, b) => order[a.status] - order[b.status]);
+  $("checks").innerHTML = list.map((c) => `<li><span class="dot d-${c.status}"></span><div><b>${escHtml(c.label)}:</b> ${escHtml(c.message)}</div></li>`).join("");
+  $("stats").textContent = state.tab === "seo"
+    ? `Verdict: ${rep.seoVerdict} · ${rep.stats.words} words · keyphrase used ${rep.stats.keyphraseCount}×`
+    : `Verdict: ${rep.readabilityVerdict}`;
+  $("save").disabled = !dirty();
+}
+
+function scoreWrites(p, r) {
+  const seo = `${S.VERDICT_DOT[r.seoVerdict]} ${r.seoVerdict}`, rd = `${S.VERDICT_DOT[r.readabilityVerdict]} ${r.readabilityVerdict}`;
+  const report = S.formatReport(r), w = [];
+  if (p.mf.seo_score !== seo) w.push(["seo", "seo_score", "single_line_text_field", seo]);
+  if (p.mf.readability_score !== rd) w.push(["seo", "readability_score", "single_line_text_field", rd]);
+  if (p.mf.analysis.replace(NODATE, "") !== report.replace(NODATE, "")) w.push(["seo", "analysis", "multi_line_text_field", report]);
+  return w;
+}
+async function setMetafields(ownerId, writes) {
+  if (!writes.length) return;
+  for (let i = 0; i < writes.length; i += 25) {
+    const items = writes.slice(i, i + 25).map(([namespace, key, type, value]) => ({ ownerId, namespace, key, type, value }));
+    const d = await gql(`mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { userErrors { field message } } }`, { m: items });
+    if (d.metafieldsSet.userErrors.length) throw new Error(d.metafieldsSet.userErrors.map((e) => e.message).join("; "));
+  }
+}
+async function deleteMetafields(ownerId, keys) {
+  if (!keys.length) return;
+  const d = await gql(`mutation($m: [MetafieldIdentifierInput!]!) { metafieldsDelete(metafields: $m) { userErrors { field message } } }`,
+    { m: keys.map(([namespace, key]) => ({ ownerId, namespace, key })) });
+  if (d.metafieldsDelete.userErrors.length) throw new Error(d.metafieldsDelete.userErrors.map((e) => e.message).join("; "));
+}
+
+async function save() {
+  const p = state.current, f = form();
+  $("save").disabled = true; $("save").textContent = "Saving…";
+  try {
+    const fields = [["global", "title_tag", f.seoTitle], ["global", "description_tag", f.metaDescription], ["seo", "focus_keyphrase", f.keyphrase]];
+    const writes = [], dels = [];
+    for (const [ns, key, v] of fields) {
+      if (v === p.mf[key]) continue;
+      if (v) writes.push([ns, key, "single_line_text_field", v]); else dels.push([ns, key]);
+    }
+    const next = { ...p, mf: { ...p.mf, title_tag: f.seoTitle, description_tag: f.metaDescription, focus_keyphrase: f.keyphrase } };
+    if (p.image) next.image = { ...p.image, altText: f.imageAlt };
+    const r = S.analyse(inputsFor(next));
+    writes.push(...scoreWrites(p, r));
+    await setMetafields(p.id, writes);
+    await deleteMetafields(p.id, dels);
+    if (p.image && f.imageAlt !== (p.image.altText || "")) {
+      const d = await gql(`mutation($id: ID!, $a: ArticleUpdateInput!) { articleUpdate(id: $id, article: $a) { userErrors { field message } } }`,
+        { id: p.id, a: { image: { altText: f.imageAlt } } });
+      if (d.articleUpdate.userErrors.length) throw new Error(d.articleUpdate.userErrors.map((e) => e.message).join("; "));
+    }
+    Object.assign(p.mf, next.mf);
+    p.mf.seo_score = `${S.VERDICT_DOT[r.seoVerdict]} ${r.seoVerdict}`;
+    p.mf.readability_score = `${S.VERDICT_DOT[r.readabilityVerdict]} ${r.readabilityVerdict}`;
+    p.mf.analysis = S.formatReport(r);
+    if (p.image) p.image.altText = f.imageAlt;
+    toast("Saved");
+  } catch (e) { toast("Could not save: " + e.message, true); }
+  $("save").textContent = "Save";
+  refresh();
+}
+
+async function recheckAll() {
+  const btn = $("recheck"); btn.disabled = true;
+  let changed = 0, done = 0, failed = 0;
+  for (const p of state.posts) {
+    btn.textContent = `Checking ${++done}/${state.posts.length}…`;
+    try {
+      const r = S.analyse(inputsFor(p));
+      const w = scoreWrites(p, r);
+      if (w.length) {
+        await setMetafields(p.id, w);
+        w.forEach(([, k, , v]) => (p.mf[k] = v));
+        changed++;
+      }
+    } catch (e) { failed++; console.error(p.handle, e); }
+  }
+  btn.textContent = "Re-check all posts"; btn.disabled = false;
+  renderList();
+  toast(`Checked ${state.posts.length} posts · ${changed} updated` + (failed ? ` · ${failed} failed` : ""), failed > 0);
+}
+
+/* ---------- events ---------- */
+$("rows").addEventListener("click", (e) => { const tr = e.target.closest("[data-id]"); if (tr) { e.preventDefault(); openPost(tr.dataset.id); } });
+$("search").addEventListener("input", renderList);
+$("filter").addEventListener("change", renderList);
+$("blog").addEventListener("change", (e) => loadBlog(e.target.value).catch(showError));
+$("more").addEventListener("click", () => loadMore().catch(showError));
+$("recheck").addEventListener("click", recheckAll);
+$("back").addEventListener("click", () => {
+  const b = $("back");
+  if (dirty() && b.dataset.warned !== "1") { b.dataset.warned = "1"; b.textContent = "Discard changes?"; return; }
+  b.dataset.warned = ""; b.textContent = "← All posts";
+  $("edit-view").classList.add("hidden"); $("list-view").classList.remove("hidden"); renderList();
+});
+$("save").addEventListener("click", save);
+["f-kw", "f-title", "f-desc", "f-alt"].forEach((id) => $(id).addEventListener("input", refresh));
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  state.tab = b.dataset.tab; document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); refresh();
+}));
+init();
+</script>
+</body>
+</html>
