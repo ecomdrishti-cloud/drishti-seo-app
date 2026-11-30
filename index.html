@@ -80,7 +80,7 @@
     <div class="card">
       <div class="row">
         <div class="grow"><h1>Drishti SEO</h1><div class="sub">Yoast-style SEO and readability checks for every blog post.</div></div>
-        <select id="blog" style="width:auto"></select>
+        <select id="blog" class="hidden" style="width:auto"></select>
         <button id="recheck">Re-check all posts</button>
       </div>
       <div class="row" style="margin-top:12px">
@@ -213,13 +213,17 @@ function normalise(n) { n.mf = {}; MF.forEach((k) => { n.mf[k] = (n[k] && n[k].v
 
 async function init() {
   try {
-    const d = await gql(`{ shop { primaryDomain { host } } blogs(first: 20) { nodes { id title handle } } }`);
+    const d = await gql(`{ shop { primaryDomain { host } } blogs(first: 20) { nodes { id title handle articlesCount { count } } } }`);
     state.domain = d.shop.primaryDomain.host;
-    state.blogs = d.blogs.nodes;
-    $("blog").innerHTML = state.blogs.map((b) => `<option value="${b.id}">${escHtml(b.title)}</option>`).join("");
+    // the blog with the most posts first (an empty default "News" blog should not hide the real one)
+    state.blogs = d.blogs.nodes.sort((a, b) => ((b.articlesCount || {}).count || 0) - ((a.articlesCount || {}).count || 0));
+    $("blog").innerHTML = state.blogs.map((b) => `<option value="${b.id}">${escHtml(b.title)} (${(b.articlesCount || {}).count ?? "?"})</option>`).join("");
     $("blog").classList.toggle("hidden", state.blogs.length < 2);
     if (!state.blogs.length) { $("rows").innerHTML = `<tr><td colspan="5" class="muted">No blogs found.</td></tr>`; return; }
-    await loadBlog(state.blogs[0].id);
+    let pick = state.blogs[0].id;
+    try { const saved = localStorage.getItem("dpseo-blog"); if (state.blogs.some((b) => b.id === saved)) pick = saved; } catch (_) {}
+    $("blog").value = pick;
+    await loadBlog(pick);
   } catch (e) { showError(e); }
 }
 
@@ -598,7 +602,7 @@ async function recheckAll() {
 $("rows").addEventListener("click", (e) => { const tr = e.target.closest("[data-id]"); if (tr) { e.preventDefault(); openPost(tr.dataset.id); } });
 $("search").addEventListener("input", renderList);
 $("filter").addEventListener("change", renderList);
-$("blog").addEventListener("change", (e) => loadBlog(e.target.value).catch(showError));
+$("blog").addEventListener("change", (e) => { try { localStorage.setItem("dpseo-blog", e.target.value); } catch (_) {} loadBlog(e.target.value).catch(showError); });
 $("more").addEventListener("click", () => loadMore().catch(showError));
 $("recheck").addEventListener("click", recheckAll);
 $("back").addEventListener("click", () => {
