@@ -342,7 +342,33 @@ function marksFor(label) {
   const heads = [...ed.querySelectorAll("h1, h2, h3, h4, h5, h6")];
   const has = (el) => k && txt(el).toLowerCase().includes(k);
   const out = [], add = (el, tip) => out.push({ el, tip });
-  const sents = (el) => S.sentences(txt(el));
+  // Readability checks work on sentences across the whole post (lists and short lines without full stops
+  // run together), so find the same sentences the check counts and map each back to the line it starts in.
+  const norm = (t) => t.replace(/\s+/g, " ").trim().toLowerCase();
+  const textBlocks = () => [...ed.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6, dt, dd, summary, blockquote, figcaption, div, span, strong, a")]
+    .filter((el) => !el.closest("table") && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+    .map((el) => el.closest("p, li, h1, h2, h3, h4, h5, h6, dt, dd, summary, blockquote, figcaption") || el)
+    .filter((el, i, a) => a.indexOf(el) === i);
+  let cache = null;
+  const sentAt = () => {
+    if (cache) return cache;
+    const c = ed.cloneNode(true); c.querySelectorAll("table").forEach((t) => t.remove());
+    const bl = textBlocks().map((el) => [el, norm(el.textContent)]);
+    let ptr = 0;   // sentences come in page order, so search forward from the last match
+    cache = S.sentences(S.text(c.innerHTML)).map((s) => {
+      const w = norm(s).split(" ");
+      const find = (test) => { for (let i = ptr; i < bl.length; i++) if (test(bl[i][1])) return i; for (let i = 0; i < ptr; i++) if (test(bl[i][1])) return i; return -1; };
+      let at = -1;
+      for (let k = Math.min(6, w.length); k >= 2 && at < 0; k--) { const pre = w.slice(0, k).join(" "); at = find((t) => t.startsWith(pre)); }
+      for (let k = Math.min(6, w.length); k >= 3 && at < 0; k--) { const pre = w.slice(0, k).join(" "); at = find((t) => t.includes(pre)); }
+      if (at < 0) { const tail = w.slice(-Math.min(6, w.length)).join(" "); at = find((t) => t.includes(tail)); }
+      if (at >= 0) ptr = at;
+      const hitB = at >= 0 ? bl[at] : null;
+      return { s, el: hitB && hitB[0], spans: !!hitB && !hitB[1].includes(norm(s)) };
+    }).filter((x) => x.el);
+    return cache;
+  };
+  const groupBy = (xs) => { const m = new Map(); xs.forEach((x) => { if (!m.has(x.el)) m.set(x.el, []); m.get(x.el).push(x); }); return [...m]; };
   switch (label) {
     case "Keyphrase in introduction": {
       const p = [...ed.querySelectorAll("p")].find((x) => txt(x));
@@ -378,7 +404,6 @@ function marksFor(label) {
       heads.forEach((h) => { const l = +h.tagName[1]; if (l > prev + 1) add(h, `This ${h.tagName} skips a level — make it H${prev + 1}`); prev = l; });
       break;
     }
-    case "Sentence length": blocks.forEach((el) => { const n = sents(el).filter((s) => wc(s) > 20).length; if (n) add(el, `${n} long sentence${n > 1 ? "s" : ""} (over 20 words) — split into shorter ones`); }); break;
     case "Paragraph length": blocks.filter((el) => el.tagName === "P" && wc(txt(el)) > 150).forEach((el) => add(el, `${wc(txt(el))} words — split this paragraph`)); break;
     case "Subheading distribution": {
       let run = 0;
@@ -390,15 +415,34 @@ function marksFor(label) {
       });
       break;
     }
-    case "Passive voice": blocks.forEach((el) => { const n = sents(el).filter((s) => S.PASSIVE.test(s)).length; if (n) add(el, `Passive voice in ${n} sentence${n > 1 ? "s" : ""} — rewrite as “X does Y”`); }); break;
-    case "Transition words": blocks.filter((el) => { const ss = sents(el); return ss.length >= 2 && !ss.some((s) => S.TW.test(s)); })
-      .forEach((el) => add(el, "No transition words — add one (also, however, so, then, for example…)")); break;
-    case "Consecutive sentences": blocks.forEach((el) => {
-      const f = sents(el).map((s) => s.split(" ")[0].toLowerCase()); let run = 1;
-      for (let i = 1; i < f.length; i++) { run = f[i] === f[i - 1] ? run + 1 : 1; if (run === 3) { add(el, `3+ sentences start with “${f[i]}” — vary the start`); break; } }
-    }); break;
-    case "Flesch reading ease": blocks.filter((el) => wc(txt(el)) >= 20).map((el) => [el, S.flesch(txt(el))]).filter(([, f]) => f < 50)
-      .sort((a, b) => a[1] - b[1]).slice(0, 6).forEach(([el, f]) => add(el, `Hard to read (score ${f}) — use shorter words and sentences`)); break;
+    case "Sentence length": {
+      const long = sentAt().filter((x) => wc(x.s) > 20);
+      groupBy(long).forEach(([el, xs]) => add(el, xs.some((x) => x.spans)
+        ? "Lines here run together without full stops, so they count as one long sentence — end each line with a full stop or shorten it"
+        : `${xs.length} long sentence${xs.length > 1 ? "s" : ""} (over 20 words) — split into shorter ones`));
+      break;
+    }
+    case "Passive voice": groupBy(sentAt().filter((x) => S.PASSIVE.test(x.s))).forEach(([el, xs]) =>
+      add(el, `Passive voice in ${xs.length} sentence${xs.length > 1 ? "s" : ""} — rewrite as “X does Y”`)); break;
+    case "Transition words": groupBy(sentAt().filter((x) => !S.TW.test(x.s))).sort((a, b) => b[1].length - a[1].length).slice(0, 12)
+      .forEach(([el, xs]) => add(el, `${xs.length} sentence${xs.length > 1 ? "s" : ""} without a transition word — start one with also, however, so, then, for example…`)); break;
+    case "Consecutive sentences": {
+      const all = sentAt(), first = (x) => x.s.split(" ")[0].toLowerCase(), hit = new Set();
+      for (let i = 0, j; i < all.length; i = j) {
+        for (j = i + 1; j < all.length && first(all[j]) === first(all[i]); j++);
+        if (j - i >= 3) for (let m = i; m < j; m++) hit.add(m);
+      }
+      groupBy(all.filter((_, i) => hit.has(i))).forEach(([el, xs]) => add(el, xs.some((x) => x.spans)
+        ? `This line has no full stop, so it runs into the next lines as a sentence starting “${first(xs[0])}” — and that repeats in a row. Add a full stop or vary the wording`
+        : `Sentences here start with “${first(xs[0])}” several times in a row — vary the first word`));
+      break;
+    }
+    case "Flesch reading ease": {
+      const scored = textBlocks().filter((el) => wc(txt(el)) >= 10).map((el) => [el, S.flesch(txt(el))]).sort((a, b) => a[1] - b[1]);
+      const hard = scored.filter(([, f]) => f < 60);
+      (hard.length ? hard : scored).slice(0, 8).forEach(([el, f]) => add(el, `Hard to read (score ${f}) — use shorter words and shorter sentences`));
+      break;
+    }
   }
   return out.slice(0, 40);
 }
@@ -410,7 +454,9 @@ function applyMarks(scroll) {
   state.marks = ms.map((m) => m.el);
   const todo = ms.filter((m) => !m.tip.startsWith("✓")).length;
   $("fixbar").classList.remove("hidden");
-  $("fixbar-text").textContent = todo ? `${label}: ${todo} place${todo === 1 ? "" : "s"} to fix, marked in red below` : `${label}: nothing left to fix here ✓`;
+  const chk = rep && [...rep.seo, ...rep.readability].find((c) => c.label === label), failing = chk && chk.status !== "good";
+  $("fixbar-text").textContent = todo ? `${label}: ${todo} place${todo === 1 ? "" : "s"} to fix, marked in red below`
+    : failing ? `${label}: still not passing — ${chk.message}` : `${label}: fixed ✓`;
   $("fix-prev").disabled = $("fix-next").disabled = ms.length < 2;
   if (scroll) { state.markIdx = 0; showMark(); }
 }
@@ -420,7 +466,7 @@ function showMark() {
   ms.forEach((el, i) => el.classList.toggle("cur", i === state.markIdx));
   const el = ms[state.markIdx], box = $("body-ed");
   $("content-card").scrollIntoView({ behavior: "smooth", block: "start" });
-  box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top - 40, behavior: "smooth" });
+  box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 40;
 }
 function goFix(label) {
   setHtmlMode(false);
